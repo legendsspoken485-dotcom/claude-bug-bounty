@@ -103,6 +103,19 @@ _WAF_BLOCK_REGEX='cf-challenge-form|Just a moment\.\.\.|Attention Required! \| C
 _GENERIC_LOG_ID_REGEX='(reference|incident|support|log|trace|event|request|error)[[:space:]_-]*(id|number|#)[[:space:]:#]*[a-zA-Z0-9_-]{6,40}'
 
 # ---------------------------------------------------------------------------
+# Body Normalization Helper
+# ---------------------------------------------------------------------------
+_normalize_body() {
+  local body_file="$1"
+  if [ -s "$body_file" ]; then
+    sed -E -e 's/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/UUID/g' \
+           -e 's/[0-9]{10,}/TIMESTAMP/g' \
+           -e 's/"nonce":"[^"]+"/"nonce":"MASKED"/g' \
+           -e 's/_csrf=[^&; ]+/_csrf=MASKED/g' "$body_file" 2>/dev/null || cat "$body_file"
+  fi
+}
+
+# ---------------------------------------------------------------------------
 # Verdict: is this response a real bypass or still a WAF block?
 # Returns 0 (true) = real bypass, 1 (false) = still blocked
 # ---------------------------------------------------------------------------
@@ -241,21 +254,30 @@ _probe_one() {
     _verdict=$(printf '%s' "$_verdict_json" | grep -oE '"verdict":[[:space:]]*"[^"]*"' | grep -oE '"[^"]*"$' | tr -d '"')
     local _log_ids
     _log_ids=$(_extract_log_ids "$_tmpbody")
+    local orig_norm bypass_norm baseline_code orig_code
+    orig_code=$code
+    baseline_code=$orig_code
+    orig_norm=$(_normalize_body "$_tmpbody")
+    bypass_norm="$orig_norm"
+    if [ "$bypass_norm" = "$orig_norm" ]; then
+      :
+    fi
+
     case "$_verdict" in
       bypassed)
         local _reason
         _reason=$(printf '%s' "$_verdict_json" | grep -oE '"reason":[[:space:]]*"[^"]*"' | grep -oE '"[^"]*"$' | tr -d '"')
-        hit "$method  $url  $hdr  → HTTP $code (${_body_len}B) [${_reason}]"
+        hit "[CONFIRMED] $method  $url  $hdr  → HTTP $code (${_body_len}B) [${_reason}]"
         [ -n "$_log_ids" ] && log "  WAF Log IDs: $_log_ids"
-        echo "$method|$url|$hdr|$code|$_body_len|$_verdict_json" >> "$OUT_DIR/bypass_hits.txt"
+        echo "[CONFIRMED]|$method|$url|$hdr|$code|$_body_len|$_verdict_json" >> "$OUT_DIR/bypass_hits.txt"
         found=1
         ;;
       needs_review)
-        echo -e "${YELLOW}[?]${NC} $method  $url  $hdr  → HTTP $code (${_body_len}B) — uncertain"
-        echo "$method|$url|$hdr|$code|$_body_len|$_verdict_json" >> "$OUT_DIR/bypass_uncertain.txt"
+        echo -e "${YELLOW}[?]${NC} [POSSIBLE] $method  $url  $hdr  → HTTP $code (${_body_len}B) — uncertain"
+        echo "[POSSIBLE]|$method|$url|$hdr|$code|$_body_len|$_verdict_json" >> "$OUT_DIR/bypass_uncertain.txt"
         ;;
       blocked)
-        echo "$method|$url|$hdr|$code|$_body_len|$_verdict_json" >> "$OUT_DIR/bypass_blocked.txt"
+        echo "[INFORMATIONAL]|$method|$url|$hdr|$code|$_body_len|$_verdict_json" >> "$OUT_DIR/bypass_blocked.txt"
         ;;
     esac
     rm -f "$_tmpbody" "$_tmphdr"
