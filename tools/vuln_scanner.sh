@@ -93,7 +93,7 @@ export PRIORITY_DIR="$RECON_DIR/priority"
 export FINDINGS_DIR
 
 CURL_TIMEOUT=60
-mkdir -p "$FINDINGS_DIR"/{upload,xss,sqli,takeover,misconfig,exposure,ssrf,cves,redirects,idor,auth_bypass,lfi,ssti,graphql,cors,jwt,smuggling,cloud,manual_review,metasploit,.tmp}
+mkdir -p "$FINDINGS_DIR"/{upload,xss,sqli,takeover,misconfig,exposure,ssrf,cves,redirects,idor,auth_bypass,lfi,ssti,graphql,cors,jwt,smuggling,cloud,manual_review,metasploit,nikto,.tmp}
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 file_lines()  { [ -f "${1:-}" ] && wc -l < "$1" | tr -d ' ' || echo 0; }
@@ -460,6 +460,22 @@ if ! skip_has mfa; then
         done <<< "$MFA_ENDPOINTS"
     else
         log_warn "No MFA/OTP endpoints detected in URL list"
+    fi
+fi
+
+# ── Check 8.5: Nikto Web Server Vulnerability Scan ────────────────────────────
+if ! skip_has nikto; then
+    log_info "Check 8.5: Nikto Web Server Vulnerability Scan"
+    if tool_ok nikto && [ -s "$ORDERED_SCAN" ]; then
+        log_step "Running nikto web server scan on top targets..."
+        head -3 "$ORDERED_SCAN" | while read -r url; do
+            [ -z "$url" ] && continue
+            domain=$(echo "$url" | sed 's|https\?://||;s|[/:].*||')
+            timeout 300 nikto -h "$url" -Tuning 123489 -o "$FINDINGS_DIR/nikto/nikto_${domain}.txt" 2>/dev/null || true
+        done
+        log_done "Nikto scan complete"
+    else
+        tool_ok nikto || log_warn "nikto not installed — skipping"
     fi
 fi
 

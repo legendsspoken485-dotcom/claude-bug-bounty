@@ -19,8 +19,8 @@ bash tools/external_arsenal.sh                     # what's installed vs missing
 | Tool | Purpose |
 |:---|:---|
 | `hunt.py` | Master orchestrator — recon, lead-board ingest, EOL check, vuln scan, optional CVE/zero-day |
-| `recon_engine.sh` | Subdomain enum · live host probing · URL crawl · nuclei · CI/CD phase |
-| `vuln_scanner.sh` | XSS · SQLi · SSTI · SSRF · MFA · SAML probe pipeline |
+| `recon_engine.sh` | Subdomain enum (`subfinder`/`amass`) · live probing (`httpx`) · port scan (`nmap`/`masscan`) · URL crawl · fuzzing (`ffuf`/`gobuster`) · nuclei · CI/CD phase |
+| `vuln_scanner.sh` | XSS · SQLi · SSTI · SSRF · MFA · SAML · `nikto` web server probe pipeline |
 | `validate.py` | 4-gate finding validator with identity checks and curl PoC requirement |
 | `scope_checker.py` | Deterministic scope safety check before any request |
 | `lead_board.py` | Persistent recon→skill lead ledger (`ingest` / `show` / `next` / `touch` / `add`) |

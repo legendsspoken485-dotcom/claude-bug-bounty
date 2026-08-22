@@ -33,6 +33,7 @@ ARSENAL_TOOLS=(
   "httpx|probe|GOBIN=\$HOME/go/bin go install github.com/projectdiscovery/httpx/cmd/httpx@latest|github.com/projectdiscovery/httpx"
   "dnsx|probe|GOBIN=\$HOME/go/bin go install github.com/projectdiscovery/dnsx/cmd/dnsx@latest|github.com/projectdiscovery/dnsx"
   "naabu|probe|GOBIN=\$HOME/go/bin go install github.com/projectdiscovery/naabu/v2/cmd/naabu@latest|github.com/projectdiscovery/naabu"
+  "masscan|probe|brew install masscan  # or apt install masscan|github.com/robertdavidgraham/masscan"
   "smap|probe|GOBIN=\$HOME/go/bin go install github.com/s0md3v/smap/cmd/smap@latest|github.com/s0md3v/Smap"
   "aquatone|probe|GOBIN=\$HOME/go/bin go install github.com/michenriksen/aquatone@latest|github.com/michenriksen/aquatone"
   "eyewitness|probe|brew install eyewitness  # or pipx|github.com/RedSiege/EyeWitness"
@@ -58,6 +59,7 @@ ARSENAL_TOOLS=(
   "sqlmap|sqli|brew install sqlmap|github.com/sqlmapproject/sqlmap"
   "fuxploider|upload|git clone https://github.com/almandin/fuxploider|github.com/almandin/fuxploider"
   "log4j-scan|cve|git clone https://github.com/fullhunt/log4j-scan|github.com/fullhunt/log4j-scan"
+  "nikto|scan|brew install nikto  # or apt install nikto|github.com/sullo/nikto"
   "linkfinder|js|pipx install linkfinder|github.com/GerbenJavado/LinkFinder"
   # ── Secrets / credential discovery ──────────────────────────────────────
   "trufflehog|secrets|brew install trufflehog|github.com/trufflesecurity/trufflehog"
