@@ -30,9 +30,13 @@ import os
 import re
 import secrets
 from datetime import datetime, timezone
+import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LEADS_DIR = os.path.join(ROOT, "memory", "leads")
+
+sys.path.insert(0, ROOT)
+from tools.scope_checker import ScopeChecker
 
 # ---------------------------------------------------------------------------
 # ROUTING TABLE — the brain. (pattern, source, skill, priority, label, why)
@@ -115,6 +119,14 @@ ROUTES = [
      "tech", "hunt-ntlm-info", P_LOW, "NTLM endpoint", "internal name/version leak via NTLM type-2"),
     (R(r"nginx|apache|haproxy|envoy|varnish|akamai|cloudflare|fastly", re.I),
      "tech", "hunt-http-smuggling", P_LOW, "proxy/CDN chain", "CL.TE/TE.CL desync if origin disagrees"),
+
+    # ---- masscan / gobuster / nikto signals ----
+    (R(r"masscan|open_port|port:\d+", re.I),
+     "masscan", "hunt-api-misconfig", P_MED, "open port signal", "masscan discovered open port/service"),
+    (R(r"gobuster|dir:\s*", re.I),
+     "gobuster", "hunt-misc", P_MED, "gobuster directory candidate", "gobuster discovered path/endpoint"),
+    (R(r"nikto|OSVDB|web-server", re.I),
+     "nikto", "hunt-auth-bypass", P_HIGH, "nikto server vulnerability", "nikto flagged web server misconfig/vuln"),
 
     # ---- nuclei findings -> always a high lead (already-confirmed weakness) ----
     (R(r".+"), "nuclei", None, P_HIGH, "nuclei finding", "confirmed by nuclei — verify + weaponize"),
@@ -202,6 +214,16 @@ def gather_recon(recon_dir):
     for pat in ("nuclei.txt", "nuclei/*.txt", "**/nuclei.txt"):
         for f in g(pat):
             nuclei += _read(f)
+    masscan_lines, gobuster_lines, nikto_lines = [], [], []
+    for pat in ("ports/masscan.txt", "**/masscan.txt"):
+        for f in g(pat):
+            masscan_lines += _read(f)
+    for pat in ("dirs/gobuster_*.txt", "**/gobuster_*.txt"):
+        for f in g(pat):
+            gobuster_lines += _read(f)
+    for pat in ("nikto/*.txt", "**/nikto_*.txt"):
+        for f in g(pat):
+            nikto_lines += _read(f)
     ai = []
     for pat in ("ai_surface.json", "**/ai-surface/**/ai_surface.json", "**/ai_surface.json"):
         for f in g(pat):
@@ -213,7 +235,9 @@ def gather_recon(recon_dir):
             except (OSError, ValueError):
                 pass
     return {"urls": sorted(set(urls)), "hostlines": sorted(set(hostlines)),
-            "nuclei": sorted(set(nuclei)), "ai": sorted(set(filter(None, ai)))}
+            "nuclei": sorted(set(nuclei)), "ai": sorted(set(filter(None, ai))),
+            "masscan": sorted(set(masscan_lines)), "gobuster": sorted(set(gobuster_lines)),
+            "nikto": sorted(set(nikto_lines))}
 
 
 def route_observation(text, source):
@@ -256,20 +280,38 @@ def ingest(target, recon_dir):
         index[key] = ld
         added += 1
 
+    checker = ScopeChecker(domains=[target, f"*.{target}"])
+
     for u in rec["urls"]:
-        for skill, prio, label, why in route_observation(u, "url"):
-            upsert(skill, prio, label, why, u, "url")
+        if checker.is_in_scope(u):
+            for skill, prio, label, why in route_observation(u, "url"):
+                upsert(skill, prio, label, why, u, "url")
     for line in rec["hostlines"]:
-        for skill, prio, label, why in route_observation(line, "tech"):
-            host = (re.search(r"https?://[^\s\]]+", line) or [None])
-            ev = host.group(0) if hasattr(host, "group") else line[:120]
-            upsert(skill, prio, label, why, ev, "tech")
+        host = (re.search(r"https?://[^\s\]]+", line) or [None])
+        ev = host.group(0) if hasattr(host, "group") else line[:120]
+        if checker.is_in_scope(ev):
+            for skill, prio, label, why in route_observation(line, "tech"):
+                upsert(skill, prio, label, why, ev, "tech")
     for n in rec["nuclei"]:
-        for skill, prio, label, why in route_observation(n, "nuclei"):
-            upsert(skill, prio, label, why, n[:200], "nuclei")
+        if checker.is_in_scope(n):
+            for skill, prio, label, why in route_observation(n, "nuclei"):
+                upsert(skill, prio, label, why, n[:200], "nuclei")
+    for m in rec.get("masscan", []):
+        if checker.is_in_scope(m):
+            for skill, prio, label, why in route_observation(m, "masscan"):
+                upsert(skill, prio, label, why, m[:200], "masscan")
+    for g_line in rec.get("gobuster", []):
+        if checker.is_in_scope(g_line):
+            for skill, prio, label, why in route_observation(g_line, "gobuster"):
+                upsert(skill, prio, label, why, g_line[:200], "gobuster")
+    for nk in rec.get("nikto", []):
+        if checker.is_in_scope(nk):
+            for skill, prio, label, why in route_observation(nk, "nikto"):
+                upsert(skill, prio, label, why, nk[:200], "nikto")
     for a in rec["ai"]:
-        upsert("hunt-llm-ai", P_HIGH, "confirmed AI endpoint",
-               "ai_surface confirmed -> run ai_gauntlet.sh", a, "ai")
+        if checker.is_in_scope(a):
+            upsert("hunt-llm-ai", P_HIGH, "confirmed AI endpoint",
+                   "ai_surface confirmed -> run ai_gauntlet.sh", a, "ai")
 
     save_ledger(target, leads)
     print(f"[+] ingest {target}: +{added} new leads, {updated} re-seen "

@@ -33,6 +33,8 @@ from datetime import datetime
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from tools.auth_session import AuthSession, add_cli_args, session_from_args  # noqa: E402
 from tools.banner import print_banner  # noqa: E402
+from tools.scope_checker import ScopeChecker  # noqa: E402
+from memory.audit_log import AutopilotGuard, SafeMethodPolicy, AuditLog  # noqa: E402
 
 # Process-wide AuthSession. Populated in main() once flags are parsed and
 # read by run_recon / run_vuln_scan so every subprocess inherits the same
@@ -661,6 +663,46 @@ def hunt_target(
         "leads": False,
         "reports": 0,
     }
+
+    # Enforce scope check and AutopilotGuard/SafeMethodPolicy before any scan or recon execution
+    target_url = domain if "://" in domain else f"https://{domain}"
+
+    # Load targets config or default scope check
+    targets_file = os.path.join(TARGETS_DIR, "selected_targets.json")
+    scope_domains = []
+    if os.path.exists(targets_file):
+        try:
+            with open(targets_file) as f:
+                data = json.load(f)
+                for t in data.get("targets", []):
+                    scope_domains.extend(t.get("scope_domains", []))
+        except Exception:
+            pass
+    if not scope_domains:
+        scope_domains = [domain, f"*.{domain}"]
+
+    checker = ScopeChecker(domains=scope_domains)
+    if not checker.is_in_scope(target_url):
+        log("err", f"Target {domain} is OUT OF SCOPE according to ScopeChecker")
+        result["success"] = False
+        return result
+
+    guard = AutopilotGuard()
+    policy = SafeMethodPolicy()
+    if not policy.is_safe("GET"):
+        log("err", f"HTTP GET on {domain} requires manual approval under SafeMethodPolicy")
+        result["success"] = False
+        return result
+
+    check_res = guard.check_request("GET", target_url)
+    if check_res.get("decision") == "block":
+        log("err", f"Target {domain} BLOCKED by AutopilotGuard: {check_res.get('reason')}")
+        result["success"] = False
+        return result
+
+    audit_log_file = os.path.join(BASE_DIR, "memory", "audit.jsonl")
+    audit = AuditLog(audit_log_file)
+    audit.log_request(url=target_url, method="GET", scope_check="pass")
 
     if not scan_only:
         result["recon"] = run_recon(domain, quick=quick)

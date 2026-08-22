@@ -29,6 +29,9 @@ echo "============================================="
 echo "  Bug Bounty Tool Installer"
 echo "============================================="
 
+OS_TYPE="$(uname -s 2>/dev/null || echo "Unknown")"
+log_ok "Detected OS: $OS_TYPE"
+
 # Check for Homebrew
 if ! command -v brew &>/dev/null; then
     log_warn "Homebrew not found. Installing..."
@@ -48,7 +51,7 @@ if [[ ":$PATH:" != *":$GOPATH/bin:"* ]]; then
     export PATH="$PATH:$GOPATH/bin"
 fi
 
-# Tools to install via Homebrew
+# Tools to install via Homebrew / system package manager
 BREW_TOOLS=(
     "nmap"
     "subfinder"
@@ -56,19 +59,24 @@ BREW_TOOLS=(
     "nuclei"
     "ffuf"
     "amass"
+    "masscan"
+    "gobuster"
+    "nikto"
 )
 
 echo ""
-echo "[*] Installing tools via Homebrew..."
+echo "[*] Installing tools via Homebrew / system package manager..."
 for tool in "${BREW_TOOLS[@]}"; do
     if command -v "$tool" &>/dev/null; then
         log_ok "$tool already installed ($(command -v "$tool"))"
     else
         echo "    Installing $tool..."
-        if brew install "$tool" 2>/dev/null; then
-            log_ok "$tool installed successfully"
+        if command -v brew &>/dev/null && brew install "$tool" 2>/dev/null; then
+            log_ok "$tool installed successfully via brew"
+        elif command -v apt-get &>/dev/null && sudo apt-get update -qq && sudo apt-get install -y "$tool" 2>/dev/null; then
+            log_ok "$tool installed successfully via apt"
         else
-            log_err "$tool failed to install via brew, trying alternative..."
+            log_warn "$tool could not be installed automatically; skipping gracefully"
         fi
     fi
 done
@@ -353,7 +361,7 @@ echo "============================================="
 echo "[*] Installation Verification"
 echo "============================================="
 
-ALL_TOOLS=(subfinder httpx nuclei ffuf nmap amass gau dalfox subjack sisakulint)
+ALL_TOOLS=(subfinder httpx nuclei ffuf nmap amass masscan gobuster nikto gau dalfox subjack sisakulint)
 if [ "$INSTALL_CREDENTIAL_ATTACK" = true ]; then
     ALL_TOOLS+=(hashcat theHarvester cewler cupp trevorspray kerbrute)
 fi

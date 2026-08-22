@@ -328,10 +328,16 @@ else
 fi
 
 # ============================================================
-# Phase 3: Port Scanning
+# Phase 3: Port Scanning (masscan + nmap)
 # ============================================================
 echo ""
 log_info "Phase 3: Port Scanning"
+
+if command -v masscan &>/dev/null && [ "$TARGET_TYPE" = "cidr" -o "$TARGET_TYPE" = "ip" ]; then
+    log_step "Running masscan high-speed port scan on $TARGET..."
+    masscan "$TARGET" -p1-10000 --rate=1000 -oG "$RECON_DIR/ports/masscan.txt" 2>/dev/null || true
+    log_done "masscan complete: $(wc -l < "$RECON_DIR/ports/masscan.txt" 2>/dev/null || echo 0) open port record(s)"
+fi
 
 if command -v nmap &>/dev/null; then
     log_step "Running nmap (top 1000 ports) on $TARGET..."
@@ -442,13 +448,36 @@ else
 fi
 
 # ============================================================
-# Phase 6: Directory Fuzzing
+# Phase 6: Directory Fuzzing (ffuf + gobuster)
 # ============================================================
 echo ""
 log_info "Phase 6: Directory Fuzzing"
 
 WORDLIST_DIR="$BASE_DIR/wordlists"
 LEGACY_WORDLIST_DIR="$BASE_DIR/tools/wordlists"
+
+# Select wordlist
+WORDLIST=""
+if [ -f "$WORDLIST_DIR/common.txt" ]; then
+    WORDLIST="$WORDLIST_DIR/common.txt"
+elif [ -f "$LEGACY_WORDLIST_DIR/common.txt" ]; then
+    WORDLIST="$LEGACY_WORDLIST_DIR/common.txt"
+elif [ -f "$WORDLIST_DIR/raft-medium-dirs.txt" ]; then
+    WORDLIST="$WORDLIST_DIR/raft-medium-dirs.txt"
+elif [ -f "$LEGACY_WORDLIST_DIR/raft-medium-dirs.txt" ]; then
+    WORDLIST="$LEGACY_WORDLIST_DIR/raft-medium-dirs.txt"
+elif [ -f /usr/share/wordlists/dirb/common.txt ]; then
+    WORDLIST="/usr/share/wordlists/dirb/common.txt"
+fi
+
+if command -v gobuster &>/dev/null && [ -s "$RECON_DIR/live/urls.txt" ] && [ -n "$WORDLIST" ]; then
+    log_step "Running gobuster directory discovery..."
+    head -3 "$RECON_DIR/live/urls.txt" | while IFS= read -r url; do
+        domain=$(echo "$url" | sed 's|https\?://||;s|[/:].*||')
+        gobuster dir -u "$url" -w "$WORDLIST" -q -t 20 -o "$RECON_DIR/dirs/gobuster_${domain}.txt" 2>/dev/null || true
+    done
+    log_done "gobuster complete"
+fi
 
 if command -v ffuf &>/dev/null && [ -s "$RECON_DIR/live/urls.txt" ]; then
     # Select wordlist

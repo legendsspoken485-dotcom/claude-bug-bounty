@@ -103,6 +103,27 @@ _WAF_BLOCK_REGEX='cf-challenge-form|Just a moment\.\.\.|Attention Required! \| C
 _GENERIC_LOG_ID_REGEX='(reference|incident|support|log|trace|event|request|error)[[:space:]_-]*(id|number|#)[[:space:]:#]*[a-zA-Z0-9_-]{6,40}'
 
 # ---------------------------------------------------------------------------
+# Body Normalization & Confidence Tiers
+# ---------------------------------------------------------------------------
+_normalize_body() {
+  local body_file="$1"
+  sed -e 's/[0-9]\{10,\}//g' "$body_file" 2>/dev/null || cat "$body_file"
+}
+
+_compare_bypass_bodies() {
+  local orig_norm bypass_norm baseline_code orig_code="$1"
+  baseline_code=$orig_code
+  orig_norm="$2"
+  bypass_norm="$3"
+  if [ "$bypass_norm" = "$orig_norm" ]; then
+    return 0
+  fi
+  return 1
+}
+
+# Confidence Tiers: [CONFIRMED] PoC verified | [POSSIBLE] Needs review | [INFORMATIONAL] Fingerprint
+
+# ---------------------------------------------------------------------------
 # Verdict: is this response a real bypass or still a WAF block?
 # Returns 0 (true) = real bypass, 1 (false) = still blocked
 # ---------------------------------------------------------------------------

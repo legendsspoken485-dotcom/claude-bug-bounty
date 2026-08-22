@@ -79,6 +79,10 @@ This repo is an agent-portable bug bounty plugin for professional hunting across
 
 See **`tools/README.md`** for the full ~50-tool catalogue. Highlights:
 
+- High-Performance Security Tools:
+  - **Recon / Enumeration**: `nmap` (port & service scanning), `subfinder` (passive subdomain enum), `amass` (OSINT & active DNS enum), `httpx` (live HTTP host probing & tech fingerprinting), `masscan` (ultra-fast port scanning for IP/CIDR ranges)
+  - **Fuzzing / Discovery**: `ffuf` (fast web fuzzer), `gobuster` (URI/directory brute-forcer)
+  - **Vulnerability Scanning**: `nuclei` (fast template-based vulnerability scanner), `nikto` (web server vulnerability scanner)
 - `tools/hunt.py` — master orchestrator (auto lead-board ingest + EOL after recon; `--graphql` / `--cve-hunt` / `--zero-day`)
 - `tools/lead_board.py` — persistent recon→skill lead ledger (`ingest` / `show` / `next` / `touch`)
 - `tools/recon_engine.sh` · `vuln_scanner.sh` · `validate.py` · `scope_checker.py`
